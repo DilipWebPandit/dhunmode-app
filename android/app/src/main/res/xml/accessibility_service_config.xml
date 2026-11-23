@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phase 3e: canRetrieveWindowContent is now "true" (was "false") and typeWindowContentChanged
+  was added alongside typeWindowStateChanged — needed to read a browser's address bar as its
+  text changes while navigating, not just which app/window came to the foreground. The code in
+  DhunModeAccessibilityService.kt only ever reads one specific node (the address bar's own text,
+  by its known view id, and only for a short allow-list of browser packages) — this permission
+  makes that *possible*, not something done broadly. Everything else (which package is
+  foreground, which app/site got matched against the blocklist) is unchanged from 3a/3b.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="100"
+    android:description="@string/accessibility_service_description" />

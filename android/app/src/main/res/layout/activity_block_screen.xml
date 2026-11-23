@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0d241a"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="32dp">
+
+    <ProgressBar
+        android:id="@+id/ring"
+        style="?android:attr/progressBarStyleLarge"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:indeterminateTint="#34d399"
+        android:layout_marginBottom="24dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Stay focused"
+        android:textColor="#ffffff"
+        android:textSize="28sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:id="@+id/subtext"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#9fb8ac"
+        android:textSize="15sp"
+        android:gravity="center"
+        android:layout_marginBottom="28dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="TIME LEFT"
+        android:textColor="#9fb8ac"
+        android:textSize="12sp"
+        android:letterSpacing="0.1"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/countdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#f5a623"
+        android:textSize="40sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="28dp" />
+
+    <Button
+        android:id="@+id/goBackButton"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Go back"
+        android:textColor="#0d241a"
+        android:textStyle="bold"
+        android:textAllCaps="false"
+        android:background="@drawable/bg_block_screen_button" />
+
+</LinearLayout>

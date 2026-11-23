@@ -73,3 +73,13 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Secrets / env files - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+google-services.json
+android/keystore.properties

@@ -1,6 +1,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Phase 3b: the Play-Store-safe way to see other installed apps on Android 11+ without
+         QUERY_ALL_PACKAGES — declares exactly the intent shape DeviceAccessModule.getInstalledApps()
+         queries for (launchable apps), nothing broader. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Phase 3a: SYSTEM_ALERT_WINDOW and the accessibility service are "special" permissions
+         granted via a dedicated Settings screen, not a runtime dialog — still need declaring
+         here even though the app never shows Android's normal permission popup for them. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
       android:name=".MainApplication"
@@ -23,5 +38,33 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+
+      <!-- Phase 3b polish: the full-screen "blocked" message, launched directly by
+           DhunModeAccessibilityService. excludeFromRecents + singleTask so repeatedly opening
+           a blocked app doesn't stack duplicate instances or clutter Recents. No intent-filter
+           needed — only ever started by explicit component name. -->
+      <activity
+        android:name=".BlockScreenActivity"
+        android:launchMode="singleTask"
+        android:excludeFromRecents="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+        android:exported="false" />
+
+      <!-- Phase 3a: declared now (so it's a real, selectable entry in Android's Accessibility
+           settings and PermissionsScreen's check has something real to find), does nothing on
+           events yet — that behavior is Phase 3b. exported="true" is required for any
+           accessibility service; BIND_ACCESSIBILITY_SERVICE restricts binding to the system
+           itself, so this isn't actually open to other apps. -->
+      <service
+        android:name=".DhunModeAccessibilityService"
+        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent-filter>
+        <meta-data
+          android:name="android.accessibilityservice"
+          android:resource="@xml/accessibility_service_config" />
+      </service>
     </application>
 </manifest>
