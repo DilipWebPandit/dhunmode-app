@@ -13,7 +13,8 @@ import { getTodayStats, type TodayStats } from '../api/statsApi';
 import { reportBlocked } from '../api/usageApi';
 import { ApiError } from '../api/http';
 import { getUser } from '../api/session';
-import { setBlockedDomains, setSessionActive } from '../native/deviceAccess';
+import { getBlockedPackages, setBlockedDomains, setSessionActive } from '../native/deviceAccess';
+import { pluralize } from '../lib/text';
 
 // Tab 1 of MainTabNavigator. Real backend data now (sites/focus/stats/usage) — see
 // DHUNMODE_STACK_AND_API.md. The countdown is corrected for clock drift against the
@@ -64,6 +65,9 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
   const [session, setSession] = useState<ApiFocusSession | null>(null);
   const [offsetMs, setOffsetMs] = useState(0); // serverTime - Date.now(), at last fetch
   const [sites, setSites] = useState<ApiSite[]>([]);
+  // Apps toggled on in Blocklist → Apps. Stored on-device only (BlockingPrefs), so read from
+  // native, not the API — before this, an app-only blocklist left Start disabled.
+  const [blockedAppCount, setBlockedAppCount] = useState(0);
   const [today, setToday] = useState<TodayStats | null>(null);
   const [lastSession, setLastSession] = useState<ApiFocusSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -81,15 +85,17 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [currentRes, sitesRes, todayRes, historyRes] = await Promise.all([
+    const [currentRes, sitesRes, todayRes, historyRes, blockedPackages] = await Promise.all([
       getCurrentSession(),
       fetchSites(),
       getTodayStats(),
       getHistory(1),
+      getBlockedPackages().catch(() => [] as string[]),
     ]);
     setSession(currentRes.session);
     setOffsetMs(new Date(currentRes.serverTime).getTime() - Date.now());
     setSites(sitesRes);
+    setBlockedAppCount(blockedPackages.length);
     setToday(todayRes);
     setLastSession(historyRes.sessions[0] ?? null);
     settledRef.current = false;
@@ -155,14 +161,21 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
   const enabledSites = sites.filter(s => s.enabled);
   const selected = DURATIONS.find(d => d.key === duration);
   const effectiveMinutes = duration === 'custom' ? parseCustomMinutes(customMinutesText) : selected?.minutes ?? 0;
-  const canStart = effectiveMinutes > 0 && enabledSites.length > 0 && !isStarting;
+  const hasSomethingToBlock = enabledSites.length > 0 || blockedAppCount > 0;
+  const canStart = effectiveMinutes > 0 && hasSomethingToBlock && !isStarting;
+  // "1 site · 2 apps ready to block" — singular/plural handled by pluralize ("1 sites" before).
+  const readyParts = [
+    enabledSites.length > 0 && pluralize(enabledSites.length, 'site'),
+    blockedAppCount > 0 && pluralize(blockedAppCount, 'app'),
+  ].filter(Boolean);
+  const readyHeadline = readyParts.length ? `${readyParts.join(' · ')} ready to block` : 'Nothing to block yet';
 
   async function handleStart(strict: boolean) {
     if (effectiveMinutes <= 0 || isStarting) return;
     setActionError('');
     setIsStarting(true);
     try {
-      const res = await startSession(effectiveMinutes, strict);
+      const res = await startSession(effectiveMinutes, strict, blockedAppCount);
       setSession(res.session);
       setOffsetMs(new Date(res.serverTime).getTime() - Date.now());
       settledRef.current = false;
@@ -282,11 +295,16 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
             <View style={styles.blockingHeaderRow}>
               <Text style={styles.sectionTitleInline}>Blocking now</Text>
               <Pressable onPress={() => navigation.navigate('blocklist')}>
-                <Text style={styles.seeAllLink}>See all {session.siteCount}</Text>
+                <Text style={styles.seeAllLink}>See all</Text>
               </Pressable>
             </View>
+            {blockedAppCount > 0 && (
+              <Text style={[styles.statusSubtext, blockedDomains.length > 0 && styles.appsLine]}>
+                {pluralize(blockedAppCount, 'app')} blocked on this phone
+              </Text>
+            )}
             {blockedDomains.length === 0 ? (
-              <Text style={styles.statusSubtext}>No enabled websites right now.</Text>
+              blockedAppCount === 0 && <Text style={styles.statusSubtext}>No enabled websites right now.</Text>
             ) : (
               <View style={styles.chipRow}>
                 {blockedDomains.map(domain => (
@@ -340,9 +358,11 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
                 <View style={styles.statusDot} />
                 <Text style={styles.statusBadgeText}>Not focusing</Text>
               </View>
-              <Text style={styles.statusHeadline}>{enabledSites.length} sites ready to block</Text>
+              <Text style={styles.statusHeadline}>{readyHeadline}</Text>
               <Text style={styles.statusSubtext}>
-                {enabledSites.length === 0 ? 'Add and enable a website first.' : 'Pick a duration and press Start Focus.'}
+                {hasSomethingToBlock
+                  ? 'Pick a duration and press Start Focus.'
+                  : 'Add a website or turn on an app in Blocklist first.'}
               </Text>
             </View>
           </View>
@@ -576,6 +596,7 @@ const styles = StyleSheet.create({
   blockingHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   sectionTitleInline: { fontSize: 16, fontWeight: '800', color: colors.ink },
   seeAllLink: { fontSize: 13, fontWeight: '700', color: colors.brand600 },
+  appsLine: { marginBottom: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: '#eef1f6', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontSize: 13, fontWeight: '600', color: colors.ink },

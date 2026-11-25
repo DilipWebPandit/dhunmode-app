@@ -21,8 +21,10 @@ export type SessionResponse = { session: ApiFocusSession; serverTime: string };
 
 export const getCurrentSession = () => apiFetch<CurrentSession>('/focus/current');
 
-export const startSession = (minutes: number, strict = false) =>
-  apiFetch<SessionResponse>('/focus/start', { method: 'POST', body: JSON.stringify({ minutes, strict }) });
+// appCount = apps blocked on this phone (they live on-device, not in /api/sites). Lets the
+// backend accept an app-only session instead of 422 no_sites.
+export const startSession = (minutes: number, strict = false, appCount = 0) =>
+  apiFetch<SessionResponse>('/focus/start', { method: 'POST', body: JSON.stringify({ minutes, strict, appCount }) });
 
 export const pauseSession = () => apiFetch<SessionResponse>('/focus/pause', { method: 'POST' });
 export const resumeSession = () => apiFetch<SessionResponse>('/focus/resume', { method: 'POST' });

@@ -405,6 +405,34 @@ have broken. The fixes are listed per file so the reasoning isn't lost.
   website's production build.
 - Not pushed: the dhunmode repo is still local-only, and focus-mode-web is waiting on Dilip's go.
 
+### 10c. Play internal test findings (2026-11-23 → 11-26)
+- **Play-installed build needs its own Android client.** Play re-signs with the App signing key,
+  so the debug SHA-1 client doesn't cover it. Added "DhunMode Android Play" (Classical key SHA-1
+  `E7:A5:76:1B:…:F1:E6`) and "DhunMode Android Play old" (Previous app signing key).
+- **Silent failure:** the account picker closed and nothing happened. Real cause: the phone's
+  Gmail wasn't in **Audience → Test users** (Testing mode). Google's refusal arrives as a
+  `GetCredentialCancellationException`, which `NewHomeScreen` deliberately doesn't alert on — so a
+  config error looks like the user cancelling. Worth surfacing non-user cancellations later.
+
+## 11. App-only focus sessions (2026-11-26)
+**Bug:** blocking only apps (Blocklist → Apps) left Start Focus disabled with "0 sites ready to
+block". Two causes: `FocusScreen.canStart` only counted enabled websites, and the backend's
+`POST /api/focus/start` returned `422 no_sites` with no enabled site.
+
+**Fix:**
+- **App:** `FocusScreen` also reads `getBlockedPackages()` (on-device list) on every tab focus.
+  Start is enabled if there's an enabled site **or** a blocked app. Headline is now
+  "1 site · 2 apps ready to block" (also fixes "1 sites"). The live session card says
+  "N apps blocked on this phone"; "See all {siteCount}" became "See all" (siteCount is 0 for an
+  app-only session).
+- `focusApi.startSession(minutes, strict, appCount)` sends `appCount`.
+- **Backend:** `/api/focus/start` accepts optional `appCount` (int 0–1000, default 0) and only
+  refuses when sites **and** apps are both 0. Website/extension don't send it, so unchanged.
+  2 new tests; full suite 137/137.
+
+**Deploy order matters:** deploy the backend first. A new app build against the old API still
+works for websites (zod strips the unknown `appCount`), but an app-only start would still 422.
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.
