@@ -17,17 +17,18 @@ export async function canDrawOverlays(): Promise<boolean> {
   return DeviceAccess.canDrawOverlays();
 }
 
-// Neither settings screen can be deep-linked straight to DhunMode's own toggle from JS
-// alone: ACTION_MANAGE_OVERLAY_PERMISSION's package-specific form needs an Intent `data`
-// URI, which Linking.sendIntent has no parameter for (only action + extras) — so both land
-// on a list the user picks DhunMode from, same UX limitation Android gives every app
-// asking for Accessibility Service, not something specific to this one being skipped.
+// Native since 2026-11-26 (DeviceAccessModule.kt). Overlay now opens DhunMode's own toggle
+// directly (needs a package: data URI, which Linking.sendIntent can't send). Accessibility
+// can't be opened per-app by a normal app — Android reserves that — so it opens the list and
+// asks Settings to highlight DhunMode; PermissionsScreen also tells the user where to tap.
 export function openAccessibilitySettings(): Promise<void> {
-  return Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS');
+  if (Platform.OS !== 'android') return Linking.openSettings();
+  return DeviceAccess.openAccessibilitySettings();
 }
 
 export function openOverlaySettings(): Promise<void> {
-  return Linking.sendIntent('android.settings.action.MANAGE_OVERLAY_PERMISSION');
+  if (Platform.OS !== 'android') return Linking.openSettings();
+  return DeviceAccess.openOverlaySettings();
 }
 
 export type InstalledApp = { packageName: string; label: string };

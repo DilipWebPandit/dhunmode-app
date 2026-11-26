@@ -433,6 +433,21 @@ block". Two causes: `FocusScreen.canStart` only counted enabled websites, and th
 **Deploy order matters:** deploy the backend first. A new app build against the old API still
 works for websites (zod strips the unknown `appCount`), but an app-only start would still 422.
 
+## 12. Permission "Allow" buttons open the right page (2026-11-26)
+**Bug:** tapping Allow on "Display over other apps" opened Android's list of *all* apps; the user
+had to find DhunMode. Accessibility likewise opened the general page.
+
+**Fix:** both now go through native `DeviceAccessModule` instead of `Linking.sendIntent`:
+- `openOverlaySettings()` sends `ACTION_MANAGE_OVERLAY_PERMISSION` with `package:com.dhunmode`,
+  which opens DhunMode's own toggle directly. Falls back to the list if a phone rejects it.
+- `openAccessibilitySettings()` **can't** open DhunMode's own page: Android reserves
+  `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` for system apps. It opens the list with the
+  `:settings:fragment_args_key` extras, which stock Android/Pixel uses to scroll to and highlight
+  DhunMode; OEM skins (Realme/ColorOS) may ignore it. So PermissionsScreen now shows a hint under
+  Accessibility until granted: "tap Downloaded apps (or Installed apps) → DhunMode → turn it on".
+- Settings are started from the current Activity, so Back returns to DhunMode.
+- Verified: tsc, eslint, `:app:compileDebugKotlin`. Not yet tested on a phone.
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.

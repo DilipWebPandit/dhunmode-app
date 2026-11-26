@@ -1,6 +1,9 @@
 package com.dhunmode
 
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -27,6 +30,48 @@ class DeviceAccessModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun canDrawOverlays(promise: Promise) {
     promise.resolve(Settings.canDrawOverlays(reactApplicationContext))
+  }
+
+  // Opens DhunMode's own "Display over other apps" toggle. The package: URI is what makes
+  // Android skip the all-apps list; JS's Linking.sendIntent can't attach a data URI, hence native.
+  // Falls back to the list if a phone's Settings app doesn't handle the per-app form.
+  @ReactMethod
+  fun openOverlaySettings(promise: Promise) {
+    val perApp = Intent(
+      Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+      Uri.parse("package:${reactApplicationContext.packageName}"),
+    )
+    if (!startSettings(perApp)) startSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+    promise.resolve(null)
+  }
+
+  // Android gives normal apps no way to open their own Accessibility service page directly
+  // (ACTION_ACCESSIBILITY_DETAILS_SETTINGS needs a system-only permission). Best effort: the
+  // :settings: extras ask Settings to scroll to and highlight DhunMode — honoured by stock
+  // Android/Pixel, ignored by some OEM skins, which then just show the normal list.
+  @ReactMethod
+  fun openAccessibilitySettings(promise: Promise) {
+    val component = ComponentName(reactApplicationContext, DhunModeAccessibilityService::class.java)
+      .flattenToString()
+    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+      putExtra(":settings:fragment_args_key", component)
+      putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", component) })
+    }
+    startSettings(intent)
+    promise.resolve(null)
+  }
+
+  // From the current Activity when there is one (so Back returns to DhunMode), else as a new task.
+  private fun startSettings(intent: Intent): Boolean = try {
+    val activity = reactApplicationContext.currentActivity
+    if (activity != null) {
+      activity.startActivity(intent)
+    } else {
+      reactApplicationContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    true
+  } catch (e: Exception) {
+    false
   }
 
   // Launcher-matching intent query is the Play-Store-safe way to list installed apps on Android

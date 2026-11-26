@@ -21,6 +21,9 @@ type PermissionRow = {
   title: string;
   description: string;
   required: boolean;
+  // Shown under the row until granted — for Accessibility, Android can't open DhunMode's own
+  // page directly (see DeviceAccessModule.openAccessibilitySettings), so say where to tap.
+  hint?: string;
 };
 
 const PERMISSION_ROWS: PermissionRow[] = [
@@ -29,6 +32,7 @@ const PERMISSION_ROWS: PermissionRow[] = [
     title: 'Accessibility service',
     description: 'Notices when a blocked site or app opens.',
     required: true,
+    hint: 'In Settings, tap Downloaded apps (or Installed apps) → DhunMode → turn it on.',
   },
   {
     key: 'overlay',
@@ -126,6 +130,9 @@ export default function PermissionsScreen({ navigation }: Props) {
                   </View>
                 </View>
                 <Text style={styles.cardDescription}>{permission.description}</Text>
+                {!!permission.hint && !granted[permission.key] && (
+                  <Text style={styles.cardHint}>{permission.hint}</Text>
+                )}
               </View>
 
               {granted[permission.key] ? (
@@ -229,6 +236,7 @@ const styles = StyleSheet.create({
   badgeTextRequired: { color: colors.warn500 },
   badgeTextOptional: { color: colors.muted },
   cardDescription: { fontSize: 13, color: colors.muted, lineHeight: 18 },
+  cardHint: { fontSize: 12, color: colors.brand700, lineHeight: 17, marginTop: 6, fontWeight: '600' },
 
   allowButton: {
     backgroundColor: colors.brand500,
