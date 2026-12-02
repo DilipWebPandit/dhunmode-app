@@ -31,6 +31,26 @@ export function openOverlaySettings(): Promise<void> {
   return DeviceAccess.openOverlaySettings();
 }
 
+// 2026-12-02: apps are blocked through Usage Access (FocusBlockerService.kt), so Accessibility is
+// only needed for websites. Payment apps like Google Pay refuse to work while it's on.
+export async function hasUsageAccess(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  return DeviceAccess.hasUsageAccess();
+}
+
+export function openUsageAccessSettings(): Promise<void> {
+  if (Platform.OS !== 'android') return Linking.openSettings();
+  return DeviceAccess.openUsageAccessSettings();
+}
+
+// Switches DhunMode's accessibility service off directly (disableSelf). Falls back to opening
+// Accessibility settings if the service wasn't running to switch off.
+export async function turnOffAccessibility(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const done: boolean = await DeviceAccess.turnOffAccessibility();
+  if (!done) await openAccessibilitySettings();
+}
+
 export type InstalledApp = { packageName: string; label: string };
 
 // Phase 3b. App blocking is on-device only for now (SharedPreferences via BlockingPrefs.kt on

@@ -1,6 +1,7 @@
 package com.dhunmode
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -78,5 +79,28 @@ class BlockScreenActivity : Activity() {
   companion object {
     const val EXTRA_APP_LABEL = "app_label"
     const val EXTRA_ENDS_AT = "ends_at"
+
+    // Shared by DhunModeAccessibilityService (instant, websites + apps) and FocusBlockerService
+    // (Usage Access polling, apps only). Starting from the background is allowed because the
+    // user granted "Display over other apps" — Android's exemption for exactly this case.
+    fun launch(context: Context, label: String) {
+      val intent = Intent(context, BlockScreenActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        putExtra(EXTRA_APP_LABEL, label)
+        putExtra(EXTRA_ENDS_AT, BlockingPrefs.getSessionEndsAt(context))
+      }
+      try {
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        // e.g. overlay permission revoked mid-session — nothing useful to do but skip this one.
+      }
+    }
+
+    fun appLabel(context: Context, packageName: String): String = try {
+      val pm = context.packageManager
+      pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: Exception) {
+      packageName
+    }
   }
 }

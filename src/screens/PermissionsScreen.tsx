@@ -4,41 +4,63 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors } from '../theme/colors';
 import type { RootStackParamList } from '../navigation/types';
-import { canDrawOverlays, isAccessibilityServiceEnabled, openAccessibilitySettings, openOverlaySettings } from '../native/deviceAccess';
+import {
+  canDrawOverlays,
+  hasUsageAccess,
+  isAccessibilityServiceEnabled,
+  openAccessibilitySettings,
+  openOverlaySettings,
+  openUsageAccessSettings,
+  turnOffAccessibility,
+} from '../native/deviceAccess';
 import { getUser } from '../api/session';
 
-// Onboarding step 2 of 2 — real permission checks now (Phase 3a of DHUNMODE_APP_PLAN.md;
-// see DHUNMODE_STACK_AND_API.md for the why). Accessibility and overlay both require
-// leaving the app (Android's own restriction, no in-app dialog exists for either), so
-// there's no callback for "granted" — re-checked via AppState whenever the app resumes,
-// since the user grants it in Settings and then presses back. Notifications is a normal
-// Android 13+ runtime permission, so it's the one row with a real in-app Allow dialog.
+// Onboarding step 2 of 2 (see DHUNMODE_STACK_AND_API.md §5 and §13). Usage access, overlay and
+// Accessibility are all granted in the Settings app (no in-app dialog exists for them), so
+// there's no "granted" callback — re-checked via AppState whenever the app resumes. Notifications
+// is a normal Android 13+ runtime permission, the one row with a real in-app Allow dialog.
+//
+// Since 2026-12-02 apps are blocked through Usage access, so Accessibility is Optional: it's only
+// for websites (Chrome's address bar). Payment apps like Google Pay refuse to work while it's on,
+// so it gets a Turn off button once allowed.
 
-type PermissionKey = 'accessibility' | 'overlay' | 'notifications';
+type PermissionKey = 'usage' | 'overlay' | 'accessibility' | 'notifications';
 
 type PermissionRow = {
   key: PermissionKey;
   title: string;
   description: string;
   required: boolean;
-  // Shown under the row until granted — for Accessibility, Android can't open DhunMode's own
-  // page directly (see DeviceAccessModule.openAccessibilitySettings), so say where to tap.
+  // Always shown under the description.
+  note?: string;
+  // Shown only until granted — for Accessibility, Android can't open DhunMode's own page
+  // directly (see DeviceAccessModule.openAccessibilitySettings), so say where to tap.
   hint?: string;
+  // Once allowed, offer a way to switch it back off from here.
+  canTurnOff?: boolean;
 };
 
 const PERMISSION_ROWS: PermissionRow[] = [
   {
-    key: 'accessibility',
-    title: 'Accessibility service',
-    description: 'Notices when a blocked site or app opens.',
+    key: 'usage',
+    title: 'Usage access',
+    description: 'Notices when a blocked app opens. It can’t read your screen.',
     required: true,
-    hint: 'In Settings, tap Downloaded apps (or Installed apps) → DhunMode → turn it on.',
   },
   {
     key: 'overlay',
     title: 'Display over other apps',
     description: 'Shows the block screen on top.',
     required: true,
+  },
+  {
+    key: 'accessibility',
+    title: 'Accessibility',
+    description: 'Only needed if you want to block websites (in Chrome). Apps are blocked without it.',
+    required: false,
+    note: 'Some payment apps, like Google Pay, won’t work while this is on. You can turn it off here anytime.',
+    hint: 'In Settings, tap Downloaded apps (or Installed apps) → DhunMode → turn it on.',
+    canTurnOff: true,
   },
   {
     key: 'notifications',
@@ -56,17 +78,22 @@ type Props = NativeStackScreenProps<RootStackParamList, 'permissions'>;
 
 export default function PermissionsScreen({ navigation }: Props) {
   const [granted, setGranted] = useState<Record<PermissionKey, boolean>>({
-    accessibility: false,
+    usage: false,
     overlay: false,
+    accessibility: false,
     notifications: !NEEDS_NOTIFICATION_PERMISSION,
   });
 
   const refreshStatus = useCallback(async () => {
-    const [accessibility, overlay] = await Promise.all([isAccessibilityServiceEnabled(), canDrawOverlays()]);
+    const [usage, overlay, accessibility] = await Promise.all([
+      hasUsageAccess(),
+      canDrawOverlays(),
+      isAccessibilityServiceEnabled(),
+    ]);
     const notifications = NEEDS_NOTIFICATION_PERMISSION
       ? await PermissionsAndroid.check('android.permission.POST_NOTIFICATIONS' as never)
       : true;
-    setGranted({ accessibility, overlay, notifications });
+    setGranted({ usage, overlay, accessibility, notifications });
   }, []);
 
   useEffect(() => {
@@ -80,6 +107,10 @@ export default function PermissionsScreen({ navigation }: Props) {
   }, [refreshStatus]);
 
   async function requestPermission(key: PermissionKey) {
+    if (key === 'usage') {
+      openUsageAccessSettings();
+      return;
+    }
     if (key === 'accessibility') {
       openAccessibilitySettings();
       return;
@@ -90,6 +121,13 @@ export default function PermissionsScreen({ navigation }: Props) {
     }
     const result = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as never);
     setGranted(prev => ({ ...prev, notifications: result === 'granted' }));
+  }
+
+  async function turnOff(key: PermissionKey) {
+    if (key !== 'accessibility') return;
+    await turnOffAccessibility().catch(() => {});
+    // disableSelf() takes a moment to reach the secure setting the check reads.
+    setTimeout(() => refreshStatus().catch(() => {}), 600);
   }
 
   return (
@@ -108,8 +146,8 @@ export default function PermissionsScreen({ navigation }: Props) {
 
         <Text style={styles.headline}>Let DhunMode block distractions</Text>
         <Text style={styles.subtext}>
-          Android needs these permissions so DhunMode can close blocked sites and apps during a
-          focus session.
+          Android needs these permissions so DhunMode can close blocked apps during a focus
+          session. Website blocking is optional.
         </Text>
 
         <View style={styles.cardList}>
@@ -130,15 +168,23 @@ export default function PermissionsScreen({ navigation }: Props) {
                   </View>
                 </View>
                 <Text style={styles.cardDescription}>{permission.description}</Text>
+                {!!permission.note && <Text style={styles.cardNote}>{permission.note}</Text>}
                 {!!permission.hint && !granted[permission.key] && (
                   <Text style={styles.cardHint}>{permission.hint}</Text>
                 )}
               </View>
 
               {granted[permission.key] ? (
-                <View style={styles.allowedRow}>
-                  <Text style={styles.allowedCheck}>✓</Text>
-                  <Text style={styles.allowedText}>Allowed</Text>
+                <View style={styles.allowedColumn}>
+                  <View style={styles.allowedRow}>
+                    <Text style={styles.allowedCheck}>✓</Text>
+                    <Text style={styles.allowedText}>Allowed</Text>
+                  </View>
+                  {permission.canTurnOff && (
+                    <Pressable style={styles.turnOffButton} onPress={() => turnOff(permission.key)}>
+                      <Text style={styles.turnOffText}>Turn off</Text>
+                    </Pressable>
+                  )}
                 </View>
               ) : (
                 <Pressable
@@ -236,6 +282,7 @@ const styles = StyleSheet.create({
   badgeTextRequired: { color: colors.warn500 },
   badgeTextOptional: { color: colors.muted },
   cardDescription: { fontSize: 13, color: colors.muted, lineHeight: 18 },
+  cardNote: { fontSize: 12, color: colors.warn500, lineHeight: 17, marginTop: 6 },
   cardHint: { fontSize: 12, color: colors.brand700, lineHeight: 17, marginTop: 6, fontWeight: '600' },
 
   allowButton: {
@@ -251,7 +298,16 @@ const styles = StyleSheet.create({
   },
   allowButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   allowButtonTextOutline: { color: colors.ink },
+  allowedColumn: { alignItems: 'flex-end', gap: 8 },
   allowedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  turnOffButton: {
+    borderWidth: 1,
+    borderColor: colors.danger500,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  turnOffText: { color: colors.danger500, fontWeight: '700', fontSize: 12 },
   allowedCheck: { color: colors.brand600, fontWeight: '800' },
   allowedText: { color: colors.brand600, fontWeight: '700', fontSize: 14 },
 

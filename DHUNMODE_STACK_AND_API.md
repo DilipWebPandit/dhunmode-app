@@ -448,6 +448,52 @@ had to find DhunMode. Accessibility likewise opened the general page.
 - Settings are started from the current Activity, so Back returns to DhunMode.
 - Verified: tsc, eslint, `:app:compileDebugKotlin`. Not yet tested on a phone.
 
+## 13. App blocking without Accessibility: Usage Access (2026-12-02)
+**Why:** Google Pay (and other payment/bank apps) refuse to work while a third-party
+accessibility service is on. With Accessibility as the only blocking engine, every DhunMode user
+hit this.
+
+**What changed:**
+- **New `FocusBlockerService.kt`:** a foreground service that runs only while a session is
+  active. It's started and stopped by `DeviceAccessModule.setSessionActive` and also stops itself
+  once `endsAt` passes. Every 1s it reads `UsageStatsManager.queryEvents` (10s window), keeps the
+  newest MOVE_TO_FOREGROUND package, and calls `BlockScreenActivity.launch` if that app is in the
+  blocked list. It blocks once per visit (`blockedVisit` = that resume event's timestamp).
+  - Its ongoing notification shows the session countdown.
+  - It stands down while the Accessibility service is running, because that one blocks
+    instantly; this one takes up to ~1s.
+- **Usage Access** (`PACKAGE_USAGE_STATS`) is user-granted in Settings and only says which app is
+  in front, never screen content. `hasUsageAccess` uses AppOps; `openUsageAccessSettings` asks
+  for DhunMode's own toggle and falls back to the list.
+- **Accessibility is Optional**, used only for websites in Chrome. It still blocks apps instantly
+  when on.
+  - `DhunModeAccessibilityService.instance` / `isRunning` / `turnOff()` (`disableSelf`) power a
+    **Turn off** button.
+  - The service description now says honestly that it reads Chrome's address bar. The old text
+    said "does not read anything on your screen", which wasn't true after §8.
+- **PermissionsScreen**, in this order:
+  1. Usage access (Required)
+  2. Display over other apps (Required)
+  3. Accessibility (Optional): note "only needed to block websites", a Google Pay warning, the
+     Downloaded apps hint, and **Turn off** once allowed
+  4. Notifications (Optional)
+- **FocusScreen (home)** shows two notes:
+  - "App blocking is off" (warning) when neither Usage access nor Accessibility is on.
+  - "Block websites too" with Allow / Not now when Accessibility is off. If the user already has
+    websites, it says they won't be blocked on this phone.
+- Block-screen launching is shared via `BlockScreenActivity.launch/appLabel`. Background start
+  works because "Display over other apps" is granted.
+- **Manifest:** `PACKAGE_USAGE_STATS` (`tools:ignore="ProtectedPermissions"`),
+  `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and the service with
+  `foregroundServiceType="specialUse"` plus a subtype property.
+
+**Play Console impact:** a **Foreground service (special use)** declaration is now needed. The
+Accessibility declaration is still needed because the service exists, but it is now plainly
+optional and website-only.
+
+**Verified:** tsc, eslint, full `bundleRelease` (incl. lint). **Not yet tested on a phone**,
+including whether Google Pay works with Accessibility off and how fast blocking is on Realme.
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.

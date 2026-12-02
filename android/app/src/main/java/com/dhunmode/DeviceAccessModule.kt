@@ -113,7 +113,33 @@ class DeviceAccessModule(reactContext: ReactApplicationContext) :
   fun setSessionActive(active: Boolean, endsAtMillis: Double, promise: Promise) {
     BlockingPrefs.setSessionActive(reactApplicationContext, active)
     BlockingPrefs.setSessionEndsAt(reactApplicationContext, endsAtMillis.toLong())
+    // Usage Access app blocking runs only for the session's lifetime (FocusBlockerService).
+    if (active) FocusBlockerService.start(reactApplicationContext) else FocusBlockerService.stop(reactApplicationContext)
     promise.resolve(null)
+  }
+
+  @ReactMethod
+  fun hasUsageAccess(promise: Promise) {
+    promise.resolve(FocusBlockerService.hasUsageAccess(reactApplicationContext))
+  }
+
+  // Same idea as openOverlaySettings: the package: URI asks for DhunMode's own toggle (honoured
+  // on Android 10+ by most Settings apps); otherwise falls back to the Usage access list.
+  @ReactMethod
+  fun openUsageAccessSettings(promise: Promise) {
+    val perApp = Intent(
+      Settings.ACTION_USAGE_ACCESS_SETTINGS,
+      Uri.parse("package:${reactApplicationContext.packageName}"),
+    )
+    if (!startSettings(perApp)) startSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    promise.resolve(null)
+  }
+
+  // "Turn off" on the Permissions screen. disableSelf() switches the service off directly, no
+  // Settings trip; resolves false if it isn't running so JS can fall back to opening Settings.
+  @ReactMethod
+  fun turnOffAccessibility(promise: Promise) {
+    promise.resolve(DhunModeAccessibilityService.turnOff())
   }
 
   @ReactMethod

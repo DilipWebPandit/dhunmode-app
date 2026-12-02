@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Phase 3b: the Play-Store-safe way to see other installed apps on Android 11+ without
          QUERY_ALL_PACKAGES — declares exactly the intent shape DeviceAccessModule.getInstalledApps()
@@ -16,6 +17,14 @@
          here even though the app never shows Android's normal permission popup for them. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 2026-12-02: app blocking without Accessibility. Usage Access is granted by the user in
+         Settings (a "protected" permission, hence tools:ignore); the foreground service polls it
+         only while a focus session runs. specialUse needs a Play Console declaration. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
       android:name=".MainApplication"
@@ -65,6 +74,16 @@
         <meta-data
           android:name="android.accessibilityservice"
           android:resource="@xml/accessibility_service_config" />
+      </service>
+
+      <!-- Blocks the user's chosen apps via Usage Access, only while their focus timer runs. -->
+      <service
+        android:name=".FocusBlockerService"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+        <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="Blocks apps the user chose, only while their own focus session timer is running." />
       </service>
     </application>
 </manifest>

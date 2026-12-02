@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
@@ -13,7 +13,15 @@ import { getTodayStats, type TodayStats } from '../api/statsApi';
 import { reportBlocked } from '../api/usageApi';
 import { ApiError } from '../api/http';
 import { getUser } from '../api/session';
-import { getBlockedPackages, setBlockedDomains, setSessionActive } from '../native/deviceAccess';
+import {
+  getBlockedPackages,
+  hasUsageAccess,
+  isAccessibilityServiceEnabled,
+  openAccessibilitySettings,
+  openUsageAccessSettings,
+  setBlockedDomains,
+  setSessionActive,
+} from '../native/deviceAccess';
 import { pluralize } from '../lib/text';
 
 // Tab 1 of MainTabNavigator. Real backend data now (sites/focus/stats/usage) — see
@@ -68,6 +76,15 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
   // Apps toggled on in Blocklist → Apps. Stored on-device only (BlockingPrefs), so read from
   // native, not the API — before this, an app-only blocklist left Start disabled.
   const [blockedAppCount, setBlockedAppCount] = useState(0);
+  // Which blocking permissions are on, for the home-screen notes (2026-12-02). Default true so
+  // the notes don't flash before the first check comes back.
+  const [access, setAccess] = useState({ usage: true, accessibility: true });
+  const [websiteNoteHidden, setWebsiteNoteHidden] = useState(false);
+
+  const checkAccess = useCallback(async () => {
+    const [usage, accessibility] = await Promise.all([hasUsageAccess(), isAccessibilityServiceEnabled()]);
+    setAccess({ usage, accessibility });
+  }, []);
   const [today, setToday] = useState<TodayStats | null>(null);
   const [lastSession, setLastSession] = useState<ApiFocusSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -111,8 +128,17 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
       refresh()
         .then(() => setPageStatus('loaded'))
         .catch(() => setPageStatus(prev => (prev === 'loading' ? 'error' : prev)));
-    }, [refresh]),
+      checkAccess().catch(() => {});
+    }, [refresh, checkAccess]),
   );
+
+  // Permissions are granted in the Settings app — re-check when the user comes back from it.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') checkAccess().catch(() => {});
+    });
+    return () => sub.remove();
+  }, [checkAccess]);
 
   const isLive = session?.status === 'active' || session?.status === 'paused';
 
@@ -348,6 +374,41 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
           </View>
         </View>
 
+        {/* Neither blocking permission on: apps can't be closed at all. */}
+        {!access.usage && !access.accessibility && (
+          <View style={[styles.noteCard, styles.noteCardWarn]}>
+            <Text style={styles.noteTitle}>App blocking is off</Text>
+            <Text style={styles.noteText}>Allow Usage access so DhunMode can close blocked apps during a session.</Text>
+            <View style={styles.noteActions}>
+              <Pressable style={styles.noteButton} onPress={() => openUsageAccessSettings().catch(() => {})}>
+                <Text style={styles.noteButtonText}>Allow</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* Accessibility is optional now — only websites need it. Stronger wording if the user
+            already has websites that won't actually be blocked on this phone. */}
+        {!access.accessibility && !websiteNoteHidden && (
+          <View style={styles.noteCard}>
+            <Text style={styles.noteTitle}>Block websites too</Text>
+            <Text style={styles.noteText}>
+              {enabledSites.length > 0
+                ? `Your ${pluralize(enabledSites.length, 'website')} won’t be blocked on this phone until you allow Accessibility (works in Chrome).`
+                : 'Allow Accessibility to block websites in Chrome. Apps are blocked without it.'}
+            </Text>
+            <Text style={styles.noteSmall}>Some payment apps, like Google Pay, won’t work while it’s on.</Text>
+            <View style={styles.noteActions}>
+              <Pressable style={styles.noteButton} onPress={() => openAccessibilitySettings().catch(() => {})}>
+                <Text style={styles.noteButtonText}>Allow</Text>
+              </Pressable>
+              <Pressable onPress={() => setWebsiteNoteHidden(true)}>
+                <Text style={styles.noteDismiss}>Not now</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <View style={styles.card}>
           <View style={styles.statusRow}>
             <View style={styles.readyRing}>
@@ -478,6 +539,22 @@ const styles = StyleSheet.create({
   activeBadgeText: { fontSize: 13, fontWeight: '700', color: colors.brand700 },
 
   card: { backgroundColor: colors.surface, borderRadius: 24, padding: 18, marginBottom: 20 },
+
+  noteCard: {
+    backgroundColor: colors.brand50,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 16,
+    gap: 6,
+  },
+  noteCardWarn: { backgroundColor: colors.warn50 },
+  noteTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  noteText: { fontSize: 13, color: colors.ink, lineHeight: 19 },
+  noteSmall: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  noteActions: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6 },
+  noteButton: { backgroundColor: colors.brand600, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9 },
+  noteButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  noteDismiss: { color: colors.muted, fontWeight: '700', fontSize: 14 },
 
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
   readyRing: {

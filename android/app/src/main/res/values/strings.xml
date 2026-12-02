@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">dhunmode</string>
-    <string name="accessibility_service_description">Lets DhunMode notice when a blocked app opens during a focus session, so it can send you back home. DhunMode does not read anything on your screen.</string>
+    <string name="accessibility_service_description">Optional. Lets DhunMode block websites in Chrome during a focus session by reading only Chrome\'s address bar, and blocks apps instantly. Nothing else on your screen is read. Apps are still blocked without this, through Usage access.</string>
 </resources>

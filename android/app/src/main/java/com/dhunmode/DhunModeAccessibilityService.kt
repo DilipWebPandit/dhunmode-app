@@ -35,14 +35,12 @@ class DhunModeAccessibilityService : AccessibilityService() {
     }
   }
 
+  // Apps are also blocked by FocusBlockerService (Usage Access) since 2026-12-02, so Accessibility
+  // is optional. When this service IS on, it still blocks apps here — it's instant, where the
+  // Usage Access poll takes ~1s — and FocusBlockerService stands down (see isRunning).
   private fun checkBlockedApp(foregroundPackage: String) {
     if (!BlockingPrefs.getBlockedPackages(this).contains(foregroundPackage)) return
-    val label = try {
-      packageManager.getApplicationLabel(packageManager.getApplicationInfo(foregroundPackage, 0)).toString()
-    } catch (e: Exception) {
-      foregroundPackage
-    }
-    launchBlockScreen(label)
+    BlockScreenActivity.launch(this, BlockScreenActivity.appLabel(this, foregroundPackage))
   }
 
   private fun checkBlockedWebsite() {
@@ -50,7 +48,7 @@ class DhunModeAccessibilityService : AccessibilityService() {
     if (blockedDomains.isEmpty()) return
     val host = readChromeAddressBarHost() ?: return
     val matched = blockedDomains.firstOrNull { host == it || host.endsWith(".$it") } ?: return
-    launchBlockScreen(matched)
+    BlockScreenActivity.launch(this, matched)
   }
 
   private fun readChromeAddressBarHost(): String? {
@@ -77,13 +75,19 @@ class DhunModeAccessibilityService : AccessibilityService() {
     return if (stripped.contains('.')) stripped else host
   }
 
-  private fun launchBlockScreen(label: String) {
-    val intent = Intent(this, BlockScreenActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_NEW_TASK
-      putExtra(BlockScreenActivity.EXTRA_APP_LABEL, label)
-      putExtra(BlockScreenActivity.EXTRA_ENDS_AT, BlockingPrefs.getSessionEndsAt(this@DhunModeAccessibilityService))
-    }
-    startActivity(intent)
+  override fun onServiceConnected() {
+    super.onServiceConnected()
+    instance = this
+  }
+
+  override fun onUnbind(intent: Intent?): Boolean {
+    instance = null
+    return super.onUnbind(intent)
+  }
+
+  override fun onDestroy() {
+    instance = null
+    super.onDestroy()
   }
 
   override fun onInterrupt() {}
@@ -91,5 +95,19 @@ class DhunModeAccessibilityService : AccessibilityService() {
   companion object {
     private const val CHROME_PACKAGE = "com.android.chrome"
     private const val CHROME_URL_BAR_ID = "com.android.chrome:id/url_bar"
+
+    // The live service, while Android has it bound. Lets the Permissions screen's "Turn off"
+    // call disableSelf() — the one way an app may switch its own accessibility service off.
+    @Volatile
+    var instance: DhunModeAccessibilityService? = null
+      private set
+
+    val isRunning: Boolean get() = instance != null
+
+    fun turnOff(): Boolean {
+      val service = instance ?: return false
+      service.disableSelf()
+      return true
+    }
   }
 }
