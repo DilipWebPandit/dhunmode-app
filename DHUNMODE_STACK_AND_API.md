@@ -494,6 +494,31 @@ optional and website-only.
 **Verified:** tsc, eslint, full `bundleRelease` (incl. lint). **Not yet tested on a phone**,
 including whether Google Pay works with Accessibility off and how fast blocking is on Realme.
 
+**Fix 2026-12-03 (v4 on the phone didn't block without Accessibility):** the service called
+`BlockScreenActivity.launch`. Since Android 15 (targetSdk 35+ — we target 36), "Display over
+other apps" only exempts a background Activity start if the app *already has a visible overlay
+window*, so the launch was silently refused. The Accessibility service is exempt as a
+system-bound service, which is why blocking used to work. `FocusBlockerService` now draws the
+block screen itself as a `TYPE_APPLICATION_OVERLAY` window (same layout, countdown updated each
+poll, Back/Go back → home). The overlay stays up while a blocked app is in front and comes down
+when anything else is. There's a 3s grace after Go back so it doesn't flash over the launcher.
+Build passes; still needs a phone test.
+
+## 14. Back button took a logged-in user back to login (2026-12-03)
+**Cause:** after login every screen used `navigate`, which stacks pages. The history was
+Welcome → Permissions → login form → main tabs, so Back walked back into the login screens.
+
+**Fix:** login is a one-way door now, done with `navigation.reset`.
+- **Email login/register** (`RegistrationForm`): reset to `[mainTabs]`.
+- **Google sign-in** (`NewHomeScreen`): reset to `[permissions]`. Its Back chevron only shows when
+  `canGoBack()`.
+- **Permissions → Continue** when logged in: reset to `[mainTabs]`.
+- **Logout** (`SettingsScreen`): resets the root stack to `[home]` via
+  `getParent()` + `CommonActions.reset`. The old `navigate('home')` relied on Welcome being the
+  root, which stopped being true once mainTabs became the first route.
+
+Back on the main tabs now leaves the app, as on launch with a saved session.
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.

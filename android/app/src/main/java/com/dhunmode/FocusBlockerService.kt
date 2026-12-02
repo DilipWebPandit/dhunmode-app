@@ -13,11 +13,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
+import android.provider.Settings
+import android.view.ContextThemeWrapper
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.TextView
+import java.util.Locale
 
 // App blocking WITHOUT Accessibility (2026-12-02). Payment apps like Google Pay refuse to work
 // while a third-party accessibility service is on, so apps are now blocked through Usage Access
@@ -27,14 +37,24 @@ import android.os.Process
 // DeviceAccessModule.setSessionActive), polling once a second. The ongoing notification doubles
 // as the session timer. Stands down while DhunModeAccessibilityService is on — that one blocks
 // instantly, this one takes up to ~1s. Websites still need Accessibility (Chrome's address bar).
+//
+// The block screen here is an OVERLAY WINDOW, not BlockScreenActivity (fixed 2026-12-03). From
+// Android 15 (targetSdk 35+), holding "Display over other apps" no longer lets a background
+// service start an Activity unless the app already has a visible overlay — so the Activity
+// launch was silently refused and nothing appeared. Drawing the overlay directly needs no
+// Activity start at all. (The Accessibility service is exempt, so it still uses the Activity.)
 class FocusBlockerService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private var polling = false
   private var foregroundPackage: String? = null
   private var foregroundSince = 0L
-  // foregroundSince of the visit we already blocked, so one visit triggers one block screen;
-  // reopening the app later is a new resume event with a new timestamp, so it blocks again.
-  private var blockedVisit = 0L
+
+  private var overlay: View? = null
+  private var overlayCountdown: TextView? = null
+  // After "Go back", the launcher's own resume event can take a moment to show up in usage
+  // stats. Without this, the overlay would pop straight back over the home screen meanwhile.
+  private var dismissedVisit = 0L
+  private var dismissedAt = 0L
 
   private val poll = object : Runnable {
     override fun run() {
@@ -62,6 +82,7 @@ class FocusBlockerService : Service() {
   override fun onDestroy() {
     handler.removeCallbacks(poll)
     polling = false
+    hideOverlay()
     super.onDestroy()
   }
 
@@ -77,7 +98,10 @@ class FocusBlockerService : Service() {
       stopSelf()
       return false
     }
-    if (DhunModeAccessibilityService.isRunning) return true // it already blocks apps, instantly
+    if (DhunModeAccessibilityService.isRunning) { // it already blocks apps, instantly
+      hideOverlay()
+      return true
+    }
 
     val usageStats = getSystemService(UsageStatsManager::class.java) ?: return true
     val now = System.currentTimeMillis()
@@ -94,12 +118,86 @@ class FocusBlockerService : Service() {
       }
     }
 
-    val pkg = foregroundPackage ?: return true
-    if (pkg == packageName || foregroundSince == blockedVisit) return true
-    if (!BlockingPrefs.getBlockedPackages(this).contains(pkg)) return true
-    blockedVisit = foregroundSince
-    BlockScreenActivity.launch(this, BlockScreenActivity.appLabel(this, pkg))
+    // The overlay stays up for as long as a blocked app is the one in front, and comes down as
+    // soon as anything else is (home screen, DhunMode itself, an allowed app).
+    val pkg = foregroundPackage
+    val isBlocked = pkg != null && pkg != packageName && BlockingPrefs.getBlockedPackages(this).contains(pkg)
+    val justDismissed = foregroundSince == dismissedVisit && now - dismissedAt < DISMISS_GRACE_MS
+    if (isBlocked && !justDismissed) {
+      showOverlay(BlockScreenActivity.appLabel(this, pkg!!))
+    } else if (!isBlocked) {
+      hideOverlay()
+    }
+    updateCountdown()
     return true
+  }
+
+  private fun showOverlay(label: String) {
+    if (overlay != null || !Settings.canDrawOverlays(this)) return
+    val view = LayoutInflater.from(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault))
+      .inflate(R.layout.activity_block_screen, null)
+    view.findViewById<TextView>(R.id.subtext).text = "$label is blocked until its timer runs out."
+    overlayCountdown = view.findViewById(R.id.countdown)
+    view.findViewById<Button>(R.id.goBackButton).setOnClickListener { goHome() }
+    // Back on the overlay = "Go back", same as BlockScreenActivity, never back into the app.
+    view.isFocusableInTouchMode = true
+    view.setOnKeyListener { _, keyCode, event ->
+      if (keyCode != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+      if (event.action == KeyEvent.ACTION_UP) goHome()
+      true
+    }
+    @Suppress("DEPRECATION")
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    } else {
+      WindowManager.LayoutParams.TYPE_PHONE
+    }
+    val params = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.MATCH_PARENT,
+      type,
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+      PixelFormat.OPAQUE,
+    )
+    try {
+      getSystemService(WindowManager::class.java).addView(view, params)
+      overlay = view
+      view.requestFocus()
+    } catch (e: Exception) {
+      overlayCountdown = null // permission revoked mid-session, or the window was refused
+    }
+  }
+
+  private fun hideOverlay() {
+    val view = overlay ?: return
+    overlay = null
+    overlayCountdown = null
+    try {
+      getSystemService(WindowManager::class.java).removeView(view)
+    } catch (e: Exception) {
+      // already gone
+    }
+  }
+
+  // Allowed from here because our overlay is visible at that moment.
+  private fun goHome() {
+    dismissedVisit = foregroundSince
+    dismissedAt = System.currentTimeMillis()
+    try {
+      startActivity(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    } catch (e: Exception) {
+      // If home didn't open, the grace period ends and the overlay comes back over the app.
+    }
+    hideOverlay()
+  }
+
+  private fun updateCountdown() {
+    val text = overlayCountdown ?: return
+    val remainingMs = (BlockingPrefs.getSessionEndsAt(this) - System.currentTimeMillis()).coerceAtLeast(0)
+    val totalSeconds = remainingMs / 1000
+    text.text = String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
   }
 
   private fun startInForeground() {
@@ -142,6 +240,7 @@ class FocusBlockerService : Service() {
   companion object {
     private const val POLL_MS = 1000L
     private const val LOOKBACK_MS = 10_000L
+    private const val DISMISS_GRACE_MS = 3_000L
     private const val CHANNEL_ID = "focus_session"
     private const val NOTIFICATION_ID = 4101
 
