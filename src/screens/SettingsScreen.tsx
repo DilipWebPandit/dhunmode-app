@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommonActions } from '@react-navigation/native';
 import { ChevronRight, LogOut, ShieldCheck } from 'lucide-react-native';
 import { colors } from '../theme/colors';
 import { version } from '../../package.json';
@@ -61,10 +62,11 @@ const SettingsScreen = ({ navigation }: Props) => {
           // "Continue with Google" shows the account picker instead of silently reusing it.
           await clearGoogleAccount().catch(() => {});
           await clearSession();
-          // 'home' is the root stack's very first screen, so navigating to it pops everything
-          // pushed since (permissions, registrationForm, mainTabs) rather than pushing a
-          // duplicate — same end result as a reset, without fighting the composite nav type.
-          navigation.navigate('home');
+          // Reset the ROOT stack (this screen lives inside the tab navigator, hence getParent):
+          // mainTabs is usually the first route now (app launch with a saved session, or the
+          // reset after login), so navigate('home') would push Welcome on top and Back would
+          // return a logged-out user to the main tabs.
+          navigation.getParent()?.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'home' }] }));
         },
       },
     ]);

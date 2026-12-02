@@ -44,7 +44,8 @@ const NewHomeScreen = ({ navigation }: Props) => {
       const idToken = await getGoogleIdToken();
       const { user, token } = await googleLogin(idToken);
       await setSession(user, token);
-      navigation.navigate('permissions');
+      // Logged in now, so the Welcome screen shouldn't be reachable with Back any more.
+      navigation.reset({ index: 0, routes: [{ name: 'permissions' }] });
     } catch (err) {
       // Closing the picker is a choice, not an error — say nothing.
       if ((err as { code?: string } | null)?.code !== 'cancelled') {

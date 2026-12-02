@@ -55,7 +55,9 @@ const RegistrationForm = ({navigation}: Props) => {
         ? await login(email.trim().toLowerCase(), password)
         : await register(name.trim(), email.trim().toLowerCase(), password);
       await setSession(result.user, result.token);
-      navigation.navigate('mainTabs');
+      // reset, not navigate: drop Welcome/Permissions/this form from the history, so Back on the
+      // main tabs leaves the app instead of returning a logged-in user to the login screens.
+      navigation.reset({ index: 0, routes: [{ name: 'mainTabs' }] });
     } catch (err) {
       setFormError(describeAuthError(err));
     } finally {

@@ -134,9 +134,15 @@ export default function PermissionsScreen({ navigation }: Props) {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.topRow}>
-          <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.backChevron}>‹</Text>
-          </Pressable>
+          {/* After a Google sign-in this screen is the first in history (reset), so there's
+              nothing to go back to — an empty spacer keeps "Step 2 of 2" on the right. */}
+          {navigation.canGoBack() ? (
+            <Pressable style={styles.backButton} onPress={() => navigation.goBack()}>
+              <Text style={styles.backChevron}>‹</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.backButtonSpacer} />
+          )}
           <Text style={styles.stepText}>Step 2 of 2</Text>
         </View>
 
@@ -217,7 +223,11 @@ export default function PermissionsScreen({ navigation }: Props) {
             session first), so it skips the email form; the email path still goes there. */}
         <Pressable
           style={styles.continueButton}
-          onPress={() => navigation.navigate(getUser() ? 'mainTabs' : 'registrationForm')}
+          onPress={() =>
+            getUser()
+              ? navigation.reset({ index: 0, routes: [{ name: 'mainTabs' }] }) // logged in: no way back
+              : navigation.navigate('registrationForm')
+          }
         >
           <Text style={styles.continueButtonText}>Continue</Text>
         </Pressable>
@@ -239,6 +249,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  backButtonSpacer: { width: 40, height: 40 },
   backChevron: { fontSize: 22, color: colors.ink, marginTop: -2 },
   stepText: { fontSize: 14, color: colors.muted },
 
