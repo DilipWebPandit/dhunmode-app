@@ -29,6 +29,8 @@ export type RootStackParamList = {
   // not forked into the app, so it can't drift out of sync with what's actually published.
   faq: undefined;
   contactUs: undefined;
+  // Settings → Delete account (Google Play requires in-app account deletion).
+  deleteAccount: undefined;
 };
 
 // For a screen that lives inside MainTabNavigator but also needs to reach a root-stack

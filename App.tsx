@@ -10,6 +10,7 @@ import MainTabNavigator from './src/navigation/MainTabNavigator';
 import BlockedScreen from './src/screens/BlockedScreen';
 import FaqScreen from './src/screens/FaqScreen';
 import ContactUsScreen from './src/screens/ContactUsScreen';
+import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import type { RootStackParamList } from './src/navigation/types';
 import { getMe } from './src/api/authApi';
 import { ApiError } from './src/api/http';
@@ -70,6 +71,7 @@ function App() {
           <Stack.Screen name="blocked" component={BlockedScreen} />
           <Stack.Screen name="faq" component={FaqScreen} />
           <Stack.Screen name="contactUs" component={ContactUsScreen} />
+          <Stack.Screen name="deleteAccount" component={DeleteAccountScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

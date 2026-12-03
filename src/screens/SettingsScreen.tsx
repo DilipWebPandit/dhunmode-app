@@ -173,6 +173,11 @@ const SettingsScreen = ({ navigation }: Props) => {
           <Text style={styles.logoutText}>Log out</Text>
         </Pressable>
 
+        {/* Google Play requires in-app account deletion; kept as a quiet text link under Log out. */}
+        <Pressable style={styles.deleteAccountLink} onPress={() => navigation.navigate('deleteAccount')}>
+          <Text style={styles.deleteAccountText}>Delete account</Text>
+        </Pressable>
+
         <Text style={styles.footer}>DhunMode v{version}</Text>
       </ScrollView>
     </SafeAreaView>
@@ -271,6 +276,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   logoutText: { color: colors.danger500, fontSize: 16, fontWeight: '700' },
+
+  deleteAccountLink: { alignSelf: 'center', paddingVertical: 10, marginBottom: 8 },
+  deleteAccountText: { color: colors.danger500, fontSize: 14, fontWeight: '600' },
 
   footer: { fontSize: 12, color: colors.muted, textAlign: 'center' },
 });

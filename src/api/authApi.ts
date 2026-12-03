@@ -67,6 +67,16 @@ export function logout(): Promise<void> {
   return apiFetch('/auth/logout', { method: 'POST' });
 }
 
+// Permanently deletes the account and everything stored against it (POST /api/auth/delete-account,
+// added 2026-12-03 — Google Play requires in-app account deletion). An account with a password must
+// send it; a Google-only account has none, so leaving it empty is fine — the server decides which.
+export function deleteAccount(password: string): Promise<void> {
+  return apiFetch('/auth/delete-account', {
+    method: 'POST',
+    body: JSON.stringify(password ? { password } : {}),
+  });
+}
+
 // Confirms a restored token still works server-side — it can be revoked (password reset, a
 // logout triggered from another device) without this device's own copy knowing. Same reason
 // the website's AuthBootstrap calls this on every load, not just once at signup.

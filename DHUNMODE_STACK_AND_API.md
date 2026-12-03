@@ -567,6 +567,44 @@ session running:
 - typing "s" made the bar read `studiotokri.com` (autocomplete) and nothing was blocked
 - typing the rest and pressing Enter showed the block screen
 
+## 16. In-app account deletion + Privacy Policy/Terms update (2026-12-03)
+**Why:** Google Play requires any app that lets people create an account to let them delete it
+from inside the app, plus a web link that explains how. The Privacy Policy also had wrong or
+missing statements:
+- it said the app blocklist syncs to the account (it never leaves the phone)
+- Google sign-in wasn't mentioned
+- Android permissions weren't mentioned
+- it said deletion wasn't built
+
+**Backend:** `POST /api/auth/delete-account` takes `{ password? }`.
+- An account with a password must confirm it; a Google-only account needs none.
+- It works with a Bearer token and with the website cookie.
+- `services/accountDeletion.js` removes every collection holding the `userId`, then the user.
+- 6 tests; suite 143/143.
+
+**App:**
+- **Settings → Delete account** (a red text link under Log out) opens `DeleteAccountScreen`. It
+  lists what gets deleted and asks for the password, with "leave empty if Google-only".
+- Delete asks for confirmation. On success it wipes this phone's copies too: session flag,
+  blocked apps, synced domains, Google account choice, Keychain session. Then it resets to
+  Welcome and shows "Account deleted".
+- The Contact screen's text is updated.
+
+**Website:**
+- **Settings → Delete account** card: password form, `deleteAccount` thunk.
+- New public page **`/delete-account`**, the URL to give Play Console: how to delete, what's
+  deleted, and email if you can't sign in.
+- Contact page text updated.
+- **Privacy Policy rewritten** to match the code: Google sign-in data, apps blocklist on-device,
+  an Android permissions section, "who else is involved", self-service deletion.
+- **Terms:** blocking depends on permissions and battery settings, and deletion is in Settings.
+
+**Verified on the emulator** (local backend, throwaway DB):
+- wrong password showed "That password isn't right…"
+- the right password showed "Account deleted" over the Welcome screen
+- the backend refused that email/password afterwards (401)
+- website `next build` passes
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.

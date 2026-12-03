@@ -38,9 +38,9 @@ const ContactUsScreen = ({ navigation }: Props) => {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Account or data deletion</Text>
           <Text style={styles.body}>
-            Self-service account deletion isn&rsquo;t built into the product yet. Email the address above from the
-            email you signed up with, and we&rsquo;ll delete your account and the data described in the Privacy
-            Policy.
+            You can delete your account yourself, any time: Settings → Delete account. It removes your account and
+            all its data right away. Can&rsquo;t sign in any more? Email the address above from the email you
+            signed up with and we&rsquo;ll delete it for you.
           </Text>
         </View>
       </ScrollView>
