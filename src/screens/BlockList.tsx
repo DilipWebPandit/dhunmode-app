@@ -398,9 +398,9 @@ const BlockList = () => {
         ) : (
           <>
             <Text style={styles.appsNote}>
-              Toggle an app on, then start a focus session — opening it sends you back to the
-              home screen while the session is active. Requires the Accessibility permission from
-              onboarding.
+              Toggle an app on, then start a focus session — opening it shows the block screen
+              while the session is active. Needs Usage access and Display over other apps (no
+              Accessibility needed for apps).
             </Text>
             <View style={styles.listCard}>
               {appsStatus === 'loading' ? (

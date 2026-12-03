@@ -502,7 +502,24 @@ system-bound service, which is why blocking used to work. `FocusBlockerService` 
 block screen itself as a `TYPE_APPLICATION_OVERLAY` window (same layout, countdown updated each
 poll, Back/Go back → home). The overlay stays up while a blocked app is in front and comes down
 when anything else is. There's a 3s grace after Go back so it doesn't flash over the launcher.
-Build passes; still needs a phone test.
+
+**End-to-end verified on the Android 16 emulator (2026-12-03).** Setup:
+- debug build pointed at a local backend with a throwaway `dhunmode_e2e_test` DB, dropped afterwards
+- Accessibility OFF; Usage access, overlay and notifications granted
+- Clock toggled on in Blocklist → Apps
+
+Results:
+- Home showed "1 app ready to block" and the "Block websites too" note.
+- Start Focus started `FocusBlockerService` as a foreground service. The notification
+  "Focus session running" showed a live countdown, under "Silent" (IMPORTANCE_LOW).
+- Opening Clock brought up the APPLICATION_OVERLAY block screen ("Clock is blocked…", 14:25 left).
+- Go back went to the launcher. Reopening Clock blocked it again.
+- The live session card showed "1 app blocked on this phone".
+- End session early stopped the service, removed the notification, and Clock opened freely.
+- Back on the main tabs went to the launcher; relaunching opened the logged-in home (§14).
+
+Also fixed the Blocklist → Apps note, which still said apps need Accessibility.
+Not verified: Realme/ColorOS specifics, and Google Pay with Accessibility off.
 
 ## 14. Back button took a logged-in user back to login (2026-12-03)
 **Cause:** after login every screen used `navigate`, which stacks pages. The history was
