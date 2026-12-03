@@ -105,17 +105,41 @@ class FocusBlockerService : Service() {
 
     val usageStats = getSystemService(UsageStatsManager::class.java) ?: return true
     val now = System.currentTimeMillis()
+    // Real-phone bug (fixed 2026-12-03): if the phone's clock was ever ahead, Android keeps
+    // filing new events into a daily bucket dated in the FUTURE, and only searches buckets that
+    // start before the query's end. queryEvents(now - 10s, now) then returns nothing, ever, so
+    // no app was blocked — while Accessibility (which doesn't use these stats) still worked.
+    // So the query reaches a week ahead, and only events stamped up to "now" (plus a little
+    // slack) are believed — a future-stamped event would otherwise look like the front app forever.
+    val queryEnd = now + FUTURE_BUCKET_REACH_MS
+    val latestTrusted = now + CLOCK_SLACK_MS
+    var sawForegroundEvent = false
     // A small overlapping window each time, keeping the newest "came to front" event. If the
     // user simply stays in one app there are no new events, so the last known one is kept.
-    val events = usageStats.queryEvents(now - LOOKBACK_MS, now)
+    val events = usageStats.queryEvents(now - LOOKBACK_MS, queryEnd)
     val event = UsageEvents.Event()
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       @Suppress("DEPRECATION") // same value (1) as ACTIVITY_RESUMED on API 29+, works on API 24+
-      if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND && event.timeStamp >= foregroundSince) {
+      if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND || event.timeStamp > latestTrusted) continue
+      sawForegroundEvent = true
+      if (event.timeStamp >= foregroundSince) {
         foregroundPackage = event.packageName
         foregroundSince = event.timeStamp
       }
+    }
+    // Fallback when no event came back at all (some phones defer or drop them, e.g. under
+    // Battery Saver): the aggregated stats' "last used" time, newest wins.
+    if (!sawForegroundEvent) {
+      usageStats.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - FALLBACK_LOOKBACK_MS, queryEnd)
+        ?.filter { it.lastTimeUsed in 1..latestTrusted }
+        ?.maxByOrNull { it.lastTimeUsed }
+        ?.let {
+          if (it.lastTimeUsed > foregroundSince) {
+            foregroundPackage = it.packageName
+            foregroundSince = it.lastTimeUsed
+          }
+        }
     }
 
     // The overlay stays up for as long as a blocked app is the one in front, and comes down as
@@ -241,6 +265,9 @@ class FocusBlockerService : Service() {
     private const val POLL_MS = 1000L
     private const val LOOKBACK_MS = 10_000L
     private const val DISMISS_GRACE_MS = 3_000L
+    private const val FUTURE_BUCKET_REACH_MS = 7L * 24 * 60 * 60 * 1000
+    private const val CLOCK_SLACK_MS = 5_000L
+    private const val FALLBACK_LOOKBACK_MS = 60 * 60 * 1000L
     private const val CHANNEL_ID = "focus_session"
     private const val NOTIFICATION_ID = 4101
 

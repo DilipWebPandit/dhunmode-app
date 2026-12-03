@@ -521,6 +521,23 @@ Results:
 Also fixed the Blocklist → Apps note, which still said apps need Accessibility.
 Not verified: Realme/ColorOS specifics, and Google Pay with Accessibility off.
 
+**Fix 2026-12-03 (Realme still didn't block with Usage access; with Accessibility it did):**
+- **Research:** a known real-phone failure (andronaft, dev.to / proandroiddev). If the phone's
+  clock was ever ahead, Android files new usage events into a daily bucket dated in the future,
+  and only searches buckets that start before the query end. Our `queryEvents(now - 10s, now)`
+  therefore always came back empty, so no foreground app was ever known and nothing was
+  blocked. Accessibility doesn't use these stats, which matches what Dilip saw.
+- **Fix:**
+  - query up to `now + 7 days` to reach a future-dated bucket
+  - trust only events stamped up to `now + 5s`
+  - if no foreground event came back, fall back to
+    `queryUsageStats(INTERVAL_DAILY, now - 1h, …)` and take the newest `lastTimeUsed`
+- **Verified:** re-ran the full emulator E2E with Accessibility off. Blocking, Go back,
+  re-blocking, the notification and End session all still pass.
+- **Not reproduced:** the root bug itself. The emulator has no root, so its clock can't be pushed
+  ahead to create the future bucket. Battery Saver also defers usage events, per the same
+  research, so blocking can lag under it.
+
 ## 14. Back button took a logged-in user back to login (2026-12-03)
 **Cause:** after login every screen used `navigate`, which stacks pages. The history was
 Welcome → Permissions → login form → main tabs, so Back walked back into the login screens.
