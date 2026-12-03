@@ -51,10 +51,15 @@ class DhunModeAccessibilityService : AccessibilityService() {
     BlockScreenActivity.launch(this, matched)
   }
 
+  // Only judges the address bar once the user has actually gone to a page (fixed 2026-12-03).
+  // While they're typing, the bar has focus and its text includes Chrome's inline autocomplete —
+  // typing "s" shows "studiotokri.com" — so reading it then blocked a site the user never opened.
+  // After Enter (or tapping a suggestion) the bar loses focus and shows the real page's address.
   private fun readChromeAddressBarHost(): String? {
     val root = rootInActiveWindow ?: return null
     val addressBarText = try {
-      root.findAccessibilityNodeInfosByViewId(CHROME_URL_BAR_ID)?.firstOrNull()?.text?.toString()
+      val bar = root.findAccessibilityNodeInfosByViewId(CHROME_URL_BAR_ID)?.firstOrNull()
+      if (bar == null || bar.isFocused) null else bar.text?.toString()
     } finally {
       root.recycle()
     }

@@ -553,6 +553,20 @@ Welcome → Permissions → login form → main tabs, so Back walked back into t
 
 Back on the main tabs now leaves the app, as on launch with a saved session.
 
+## 15. Chrome blocked a site while the user was still typing (2026-12-03)
+**Bug:** with Accessibility on, typing a single letter in Chrome's address bar blocked a site
+the user hadn't opened. Chrome's inline autocomplete fills the bar as you type ("s" →
+"studiotokri.com"), and `readChromeAddressBarHost()` read that text on every content change.
+
+**Fix:** skip the address bar while it has focus, i.e. while the user is editing it. After
+Enter, or tapping a suggestion or link, the bar loses focus and shows the real page's address,
+and that is what gets checked.
+
+**Verified on the emulator:** with studiotokri.com in Chrome history and in the blocklist, and a
+session running:
+- typing "s" made the bar read `studiotokri.com` (autocomplete) and nothing was blocked
+- typing the rest and pressing Enter showed the block screen
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.
