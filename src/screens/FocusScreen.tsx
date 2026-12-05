@@ -23,6 +23,7 @@ import {
   setSessionActive,
 } from '../native/deviceAccess';
 import { pluralize } from '../lib/text';
+import AccessibilityDisclosure from '../components/AccessibilityDisclosure';
 
 // Tab 1 of MainTabNavigator. Real backend data now (sites/focus/stats/usage) — see
 // DHUNMODE_STACK_AND_API.md. The countdown is corrected for clock drift against the
@@ -80,6 +81,8 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
   // the notes don't flash before the first check comes back.
   const [access, setAccess] = useState({ usage: true, accessibility: true });
   const [websiteNoteHidden, setWebsiteNoteHidden] = useState(false);
+  // Play's prominent disclosure, shown before Accessibility settings open.
+  const [disclosureVisible, setDisclosureVisible] = useState(false);
 
   const checkAccess = useCallback(async () => {
     const [usage, accessibility] = await Promise.all([hasUsageAccess(), isAccessibilityServiceEnabled()]);
@@ -361,6 +364,14 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <AccessibilityDisclosure
+        visible={disclosureVisible}
+        onAgree={() => {
+          setDisclosureVisible(false);
+          openAccessibilitySettings().catch(() => {});
+        }}
+        onDecline={() => setDisclosureVisible(false)}
+      />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
           <View>
@@ -399,7 +410,7 @@ const FocusScreen = ({ navigation }: MainTabScreenProps<'focusScreen'>) => {
             </Text>
             <Text style={styles.noteSmall}>Some payment apps, like Google Pay, won’t work while it’s on.</Text>
             <View style={styles.noteActions}>
-              <Pressable style={styles.noteButton} onPress={() => openAccessibilitySettings().catch(() => {})}>
+              <Pressable style={styles.noteButton} onPress={() => setDisclosureVisible(true)}>
                 <Text style={styles.noteButtonText}>Allow</Text>
               </Pressable>
               <Pressable onPress={() => setWebsiteNoteHidden(true)}>

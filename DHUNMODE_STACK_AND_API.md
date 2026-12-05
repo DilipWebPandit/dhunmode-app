@@ -605,6 +605,38 @@ missing statements:
 - the backend refused that email/password afterwards (401)
 - website `next build` passes
 
+## 17. Accessibility prominent disclosure (2026-12-05)
+**Why:** Google Play's Accessibility API policy requires a disclosure *inside the app*, shown
+before the user is sent to Accessibility settings, plus an explicit agree step. These don't
+count on their own: the Privacy Policy, the Settings description (`strings.xml`), or the small
+note on the Permissions card. Without the disclosure the Accessibility declaration gets rejected.
+
+**What:** `src/components/AccessibilityDisclosure.tsx`, a full-screen `Modal`.
+- **What it reads:** which app is open, and Chrome's address bar. Both only during a focus
+  session.
+- **What it never does:** read anything else, store or send what it reads, act outside a session.
+- **It's optional:** apps are blocked without it, Google Pay may not work, and how to turn it off.
+- **Buttons:** "Agree and continue" and "No thanks" are pinned below the scroll, so both are
+  always on screen. The phone's Back button counts as No thanks.
+
+Every Accessibility "Allow" now opens this first. Settings opens only on Agree:
+- the Permissions screen's Accessibility row
+- the Focus (home) screen's "Block websites too" note
+
+The text must stay in step with `DhunModeAccessibilityService.kt` and the Privacy Policy, which
+already says the same thing. If the service ever reads more, change the disclosure first.
+
+**Verified on the emulator:** both entry points open the disclosure. No thanks and Back close it
+and stay in the app. Agree opens `AccessibilitySettingsActivity`. tsc and eslint are clean.
+
+**Play Console video** for the Accessibility declaration (30–60 s screen recording). It shows:
+1. tap Allow
+2. the disclosure appears
+3. tap Agree, and Settings opens
+4. DhunMode is turned on
+5. a blocked site in Chrome gets blocked during a session
+6. the No thanks path
+
 ## 4. Known gaps (next steps, not done yet)
 
 - ~~Token doesn't survive an app restart~~ / ~~no "am I already logged in?" check on launch~~ — resolved 2026-11-14, same fix for both (they were really one problem). See §9 below.

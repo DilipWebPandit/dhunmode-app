@@ -14,6 +14,7 @@ import {
   turnOffAccessibility,
 } from '../native/deviceAccess';
 import { getUser } from '../api/session';
+import AccessibilityDisclosure from '../components/AccessibilityDisclosure';
 
 // Onboarding step 2 of 2 (see DHUNMODE_STACK_AND_API.md §5 and §13). Usage access, overlay and
 // Accessibility are all granted in the Settings app (no in-app dialog exists for them), so
@@ -83,6 +84,7 @@ export default function PermissionsScreen({ navigation }: Props) {
     accessibility: false,
     notifications: !NEEDS_NOTIFICATION_PERMISSION,
   });
+  const [disclosureVisible, setDisclosureVisible] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     const [usage, overlay, accessibility] = await Promise.all([
@@ -112,7 +114,8 @@ export default function PermissionsScreen({ navigation }: Props) {
       return;
     }
     if (key === 'accessibility') {
-      openAccessibilitySettings();
+      // Play's prominent disclosure first; Settings opens only after "Agree and continue".
+      setDisclosureVisible(true);
       return;
     }
     if (key === 'overlay') {
@@ -132,6 +135,14 @@ export default function PermissionsScreen({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <AccessibilityDisclosure
+        visible={disclosureVisible}
+        onAgree={() => {
+          setDisclosureVisible(false);
+          openAccessibilitySettings().catch(() => {});
+        }}
+        onDecline={() => setDisclosureVisible(false)}
+      />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.topRow}>
           {/* After a Google sign-in this screen is the first in history (reset), so there's
